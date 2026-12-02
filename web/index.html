@@ -1,20 +1,21 @@
 <!doctype html>
-<html lang="ru">
+<html lang="ru" data-runtime="server">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Выбросы химических веществ</title>
     <link rel="icon" href="data:,">
-    <link rel="stylesheet" href="/styles.css">
-    <script defer src="/charts.js"></script>
-    <script defer src="/script.js"></script>
+    <link rel="stylesheet" href="./styles.css">
+    <script defer src="./calculator-api.js"></script>
+    <script defer src="./charts.js"></script>
+    <script defer src="./script.js"></script>
   </head>
   <body>
     <header class="page-header">
       <div class="page-width header-content">
         <div>
           <h1>Выбросы химических веществ</h1>
-          <p>Учебная модель последствий аварии. Значения заданы на условной шкале от 0 до 1.</p>
+          <p>Учебная модель последствий аварии с расчётом на интервале от 0 до 1.</p>
         </div>
         <nav id="result-nav" aria-label="Графики результатов" hidden>
           <a href="#dynamics">Показатели</a>
@@ -29,10 +30,11 @@
         <form id="scenario-form">
           <h2>Сценарий расчёта</h2>
           <fieldset id="preset-options" class="preset-options" disabled>
-            <legend>Оповещение</legend>
+            <legend>Готовые сценарии</legend>
             <div class="preset-choices">
-              <label><input type="radio" name="preset" value="early" checked> Раннее</label>
-              <label><input type="radio" name="preset" value="late"> Позднее</label>
+              <label><input type="radio" name="preset" value="early" checked> Раннее оповещение</label>
+              <label><input type="radio" name="preset" value="late"> Позднее оповещение</label>
+              <label><input type="radio" name="preset" value="control"> Контроль X₄</label>
             </div>
           </fieldset>
           <details>
@@ -40,13 +42,19 @@
             <div id="initial-fields" class="initial-fields"></div>
           </details>
           <details>
+            <summary>Пределы показателей <span>Xmax</span></summary>
+            <p class="hint">Каждый Xmax — положительный масштаб. На него делится правая часть уравнения.</p>
+            <div id="scale-fields" class="initial-fields"></div>
+          </details>
+          <details>
             <summary>Внешние факторы <span>F(t)</span></summary>
-            <p class="hint">Между началом и концом расчёта значение меняется линейно.</p>
+            <p class="hint" id="factor-help">Введите число или формулу от t. Например, <code>0.4 + 0.1*t^2</code>.</p>
             <div id="factor-fields"></div>
           </details>
           <details>
             <summary>Зависимости модели <span>Коэффициенты</span></summary>
-            <p class="hint">Настройте коэффициенты. Ноль отключает соответствующее влияние.</p>
+            <p class="hint" id="term-help">В формулах доступны X1…X11, F1…F7 и t. Коэффициент умножает выражение. Ноль отключает слагаемое.</p>
+            <p class="hint">Используйте десятичную точку, операции +, −, *, /, ^ и функции sqrt, sin, cos, exp, log, abs.</p>
             <div id="coefficient-fields"></div>
           </details>
           <button id="calculate" type="submit" disabled>Рассчитать</button>
@@ -92,6 +100,7 @@
 
         <section class="card chart-card" id="snapshots">
           <h2>Срезы по четвертям</h2>
+          <p id="quarter-scale" class="section-note"></p>
           <div class="quarter-grid" id="quarters"></div>
           <details class="result-details">
             <summary>Таблица значений</summary>

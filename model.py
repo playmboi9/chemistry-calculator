@@ -1,4 +1,6 @@
+import ast
 import math
+import operator
 
 from scipy.integrate import solve_ivp
 
@@ -27,41 +29,41 @@ FACTORS = (
     "Количество убежищ",
 )
 
-# fᵢ⁺ and fᵢ⁻ are named as in table 1. Signs describe their effect on Xᵢ.
+# Table 1 uses signed coefficients in several outflow rows. Store their
+# magnitudes here because the minus sign is applied in the balance equation.
 TERMS = (
-    ("f1+", 1, "+", "X₂ · F₁⁰·⁸", 0.32),
-    ("f1−", 1, "−", "X₉ · X₁₀ / (F₃ · F₄)", 0.14),
-    ("f2+", 2, "+", "X₃ · X₇ · X₈ · F₁⁰·⁸ / F₅", 0.45),
-    ("f2−", 2, "−", "X₉ · X₁₀", 0.38),
-    ("f3+", 3, "−", "F₁⁰·⁸ · F₃ · F₄ / X₁²·⁹", 0.18),
-    ("f4+", 4, "+", "X₁", 0.47),
-    ("f4−", 4, "−", "F₁⁰·⁸ · F₃ · F₄", 0.31),
-    ("f5+", 5, "+", "F₂ / X₁²·¹", 0.31),
-    ("f6+", 6, "+", "X₂ · F₅ · F₆", 0.79),
-    ("f6−", 6, "−", "X₄ / (X₁₀ · X₁₁ · F₇)", 0.12),
-    ("f7+", 7, "+", "(X₅ + X₆)⁰·⁶ · X₁₀", 0.62),
-    ("f8+", 8, "+", "X₃", 0.50),
-    ("f8−", 8, "−", "X₉ · X₁₀", 0.30),
-    ("f9+", 9, "+", "(X₃ · X₈)⁰·²", 0.52),
-    ("f10+", 10, "+", "√(X₃ · F₆)", 0.85),
-    ("f11+", 11, "+", "X₁₀ · F₇ / F₆", 0.76),
-    ("f11−", 11, "−", "1 / F₅", 0.10),
+    ("f1+", 1, 1, "X2 * F1^0.8", 0.0186),
+    ("f1−", 1, -1, "X9 * X10 / (F3 * F4)", 0.01),
+    ("f2+", 2, 1, "X3 * X7 * X8 * F1^0.8 / F5", 0.085),
+    ("f2−", 2, -1, "X9 * X10", 0.95),
+    ("f3+", 3, 1, "F1^0.8 * F3 * F4 / X1^2.9", -3.58e-6),
+    ("f4+", 4, 1, "X1", 0.9),
+    ("f4−", 4, -1, "F1^0.8 * F3 * F4", 0.0322),
+    ("f5+", 5, 1, "F2 / X1^2.1", 0.0145),
+    ("f6+", 6, 1, "X2 * F5 * F6", 0.002),
+    ("f6−", 6, -1, "X4 / (X10 * X11 * F7)", 0.606),
+    ("f7+", 7, 1, "(X5 + X6)^0.6 * X10", 0.95),
+    ("f8+", 8, 1, "X3", 0.817),
+    ("f8−", 8, -1, "X9 * X10", 0.42),
+    ("f9+", 9, 1, "(X3 * X8)^0.2", 1.4),
+    ("f10+", 10, 1, "sqrt(X3 * F6)", 0.052),
+    ("f11+", 11, 1, "X10 * F7 / F6", 375.1),
+    ("f11−", 11, -1, "1 / F5", 0.0018),
 )
 
 INITIAL = [0.56, 0.52, 0.43, 0.27, 0.10, 0.08, 0.0, 0.12, 0.14, 0.30, 0.40]
-BASE_FACTORS = [
-    [0.46, 0.46],
-    [0.35, 0.35],
-    [0.32, 0.60],
-    [0.46, 0.46],
-    [0.20, 0.20],
-    [0.66, 0.66],
-    [0.62, 0.62],
-]
+SCALES = [1, 1, 1, 1, 1, 50, 1, 1, 2, 1, 400]
+BASE_FACTORS = ["0.46", "0.35", "0.32 + 0.28*t", "0.46", "0.20", "0.66", "0.62"]
+STATE_NAMES = tuple(f"X{i}" for i in range(1, len(STATES) + 1))
+FACTOR_NAMES = tuple(f"F{i}" for i in range(1, len(FACTORS) + 1))
+TERM_VARIABLES = ("t", *STATE_NAMES, *FACTOR_NAMES)
+MAX_EXPRESSION_LENGTH = 180
 
 MODEL = {
     "states": STATES,
     "factors": FACTORS,
+    "scales": SCALES,
+    "expressionLimit": MAX_EXPRESSION_LENGTH,
     "terms": [
         {"id": name, "state": state, "sign": sign, "expression": expression, "value": value}
         for name, state, sign, expression, value in TERMS
@@ -73,86 +75,162 @@ MODEL = {
         },
         "late": {
             "initial": INITIAL,
-            "factors": BASE_FACTORS[:4] + [[0.70, 0.70]] + BASE_FACTORS[5:],
+            "factors": BASE_FACTORS[:4] + ["0.70"] + BASE_FACTORS[5:],
+        },
+        "control": {
+            "initial": INITIAL,
+            "factors": BASE_FACTORS,
+            "scales": SCALES[:3] + [1.6] + SCALES[4:],
+            "coefficients": [2.5 if term[0] == "f4+" else 0 for term in TERMS],
+            "expressions": ["0.96 + 0.2*t^2" if term[0] == "f4+" else term[3] for term in TERMS],
         },
     },
 }
 
 
-def numbers(values, size, upper, label):
+def number_list(values, size, label):
     if not isinstance(values, list) or len(values) != size:
         raise ValueError(f"{label} — ожидается {size} значений.")
-    for value in values:
-        if type(value) not in (int, float) or not 0 <= value <= upper:
-            raise ValueError(f"{label} — используйте числа от 0 до {upper}.")
     return values
 
 
-def guarded(value):
-    # Keep the denominator nonzero for normalized values at the edge of the scale.
-    return max(0.1, value)
+def numbers(values, size, label):
+    values = number_list(values, size, label)
+    try:
+        if all(type(value) in (int, float) and math.isfinite(value) for value in values):
+            return [float(value) for value in values]
+    except OverflowError:
+        pass
+    raise ValueError(f"{label} — используйте конечные числа.")
+
+
+BINARY_OPERATIONS = {
+    ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
+    ast.Div: operator.truediv, ast.Pow: math.pow,
+}
+UNARY_OPERATIONS = {ast.UAdd: operator.pos, ast.USub: operator.neg}
+FUNCTIONS = {
+    "sqrt": math.sqrt, "sin": math.sin, "cos": math.cos, "exp": math.exp,
+    "log": math.log, "abs": abs,
+}
+
+
+def compile_expression(source, variables, label):
+    if not isinstance(source, str) or not source.strip() or len(source) > MAX_EXPRESSION_LENGTH:
+        raise ValueError(f"{label} — введите формулу до {MAX_EXPRESSION_LENGTH} символов.")
+    try:
+        tree = ast.parse(source.strip().replace("−", "-").replace("^", "**"), mode="eval")
+    except (SyntaxError, ValueError) as error:
+        raise ValueError(f"{label} — проверьте синтаксис формулы.") from error
+
+    def build(node):
+        if isinstance(node, ast.Constant) and type(node.value) in (int, float):
+            value = float(node.value)
+            if math.isfinite(value):
+                return lambda _: value
+        if isinstance(node, ast.Name) and node.id in variables:
+            return operator.itemgetter(node.id)
+        if isinstance(node, ast.BinOp) and type(node.op) in BINARY_OPERATIONS:
+            operation = BINARY_OPERATIONS[type(node.op)]
+            left, right = build(node.left), build(node.right)
+            return lambda context: operation(left(context), right(context))
+        if isinstance(node, ast.UnaryOp) and type(node.op) in UNARY_OPERATIONS:
+            operation = UNARY_OPERATIONS[type(node.op)]
+            operand = build(node.operand)
+            return lambda context: operation(operand(context))
+        if (
+            isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+            and node.func.id in FUNCTIONS and len(node.args) == 1 and not node.keywords
+        ):
+            operation = FUNCTIONS[node.func.id]
+            argument = build(node.args[0])
+            return lambda context: operation(argument(context))
+        raise ValueError(f"{label} — недопустимая операция или имя в формуле.")
+
+    evaluate = build(tree.body)
+
+    def checked(context):
+        try:
+            value = evaluate(context)
+            if math.isfinite(value):
+                return value
+        except (ArithmeticError, ValueError):
+            pass
+        time = context["t"]
+        raise RuntimeError(
+            f"{label} — формула не определена при t = {time:.6g}. "
+            "Проверьте делители, степени, корни и начальные условия."
+        )
+
+    return checked
+
+
+def compile_factor(profile, name):
+    if isinstance(profile, list):
+        start, end = numbers(profile, 2, name)
+        if not 0 <= start <= 1 or not 0 <= end <= 1:
+            raise ValueError(f"{name} — значения линейного профиля должны быть от 0 до 1.")
+        profile = f"{start!r} + ({end!r} - {start!r}) * t"
+    return compile_expression(profile, ("t",), name)
 
 
 def solve(data):
     if not isinstance(data, dict):
         raise ValueError("Передайте параметры сценария.")
 
-    initial = numbers(data.get("initial"), len(STATES), 1, "Начальные условия")
-    factors = data.get("factors")
-    if not isinstance(factors, list) or len(factors) != len(FACTORS):
-        raise ValueError("Укажите по два значения для каждого из семи факторов.")
-    factors = [
-        numbers(profile, 2, 1, f"Фактор F{index}")
-        for index, profile in enumerate(factors, start=1)
-    ]
-    coefficients = numbers(data.get("coefficients"), len(TERMS), 2, "Коэффициенты")
+    initial = numbers(data.get("initial"), len(STATES), "Начальные условия")
+    if any(not 0 <= value <= 1 for value in initial):
+        raise ValueError("Начальные условия — введите значения от 0 до 1.")
+    scales = numbers(data.get("scales", SCALES), len(STATES), "Масштабы Xmax")
+    if any(scale <= 0 for scale in scales):
+        raise ValueError("Масштабы Xmax должны быть больше нуля.")
+    profiles = number_list(data.get("factors"), len(FACTORS), "Внешние факторы")
+    factors = [compile_factor(profile, name) for profile, name in zip(profiles, FACTOR_NAMES)]
+    coefficients = numbers(data.get("coefficients"), len(TERMS), "Коэффициенты")
+    expressions = number_list(
+        data.get("expressions", [term[3] for term in TERMS]), len(TERMS), "Зависимости модели"
+    )
+    influences = []
+    for (name, state, sign, _, _), coefficient, expression in zip(TERMS, coefficients, expressions):
+        evaluate = compile_expression(expression, TERM_VARIABLES, name)
+        if coefficient != 0:
+            influences.append((state - 1, sign * coefficient, evaluate))
 
     def factor_values(time):
-        return [start + (end - start) * time for start, end in factors]
+        context = {"t": time}
+        return [evaluate(context) for evaluate in factors]
+
+    evaluations = 0
 
     def rates(time, state):
-        x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11 = state.clip(0, 1)
-        f1, f2, f3, f4, f5, f6, f7 = factor_values(time)
-        release = f1**0.8
-        influences = (
-            x2 * release,
-            x9 * x10 / guarded(f3 * f4),
-            x3 * x7 * x8 * release / guarded(f5),
-            x9 * x10,
-            release * f3 * f4 / guarded(x1)**2.9,
-            x1,
-            release * f3 * f4,
-            f2 / guarded(x1)**2.1,
-            x2 * f5 * f6,
-            x4 / guarded(x10 * x11 * f7),
-            (x5 + x6)**0.6 * x10,
-            x3,
-            x9 * x10,
-            (x3 * x8)**0.2,
-            math.sqrt(x3 * f6),
-            x10 * f7 / guarded(f6),
-            1 / guarded(f5),
-        )
+        nonlocal evaluations
+        evaluations += 1
+        if evaluations > 20_000:
+            raise RuntimeError("Расчёт не сошёлся за допустимое число шагов. Проверьте формулы и масштабы.")
+        context = {"t": float(time)}
+        context.update(zip(STATE_NAMES, map(float, state)))
+        context.update(zip(FACTOR_NAMES, factor_values(float(time))))
         derivative = [0.0] * len(STATES)
-        for (_, number, sign, _, _), coefficient, influence in zip(TERMS, coefficients, influences):
-            index = number - 1
-            magnitude = coefficient * influence
-            if sign == "+":
-                derivative[index] += magnitude * (1 - state[index])
-            else:
-                derivative[index] -= magnitude * state[index]
-        return derivative
+        for index, coefficient, evaluate in influences:
+            derivative[index] += coefficient * evaluate(context)
+        rates_at_time = [change / scale for change, scale in zip(derivative, scales)]
+        if not all(math.isfinite(value) for value in rates_at_time):
+            raise RuntimeError("Скорость изменения вышла за численный диапазон. Проверьте коэффициенты и масштабы.")
+        return rates_at_time
 
     times = [index / 100 for index in range(101)]
-    solution = solve_ivp(rates, (0, 1), initial, t_eval=times, rtol=1e-6, atol=1e-8)
-    if not solution.success:
+    factor_samples = [factor_values(time) for time in times]
+    solution = solve_ivp(
+        rates, (0, 1), initial, t_eval=times, max_step=0.01, rtol=1e-8, atol=1e-10
+    )
+    if not solution.success or not all(map(math.isfinite, solution.y.flat)):
         raise RuntimeError("Не удалось завершить расчёт с этими параметрами.")
 
-    values = solution.y.clip(0, 1)
+    values = solution.y
     return {
         "times": times,
         "states": values.tolist(),
-        "factors": [list(series) for series in zip(*(factor_values(time) for time in times))],
+        "factors": [list(series) for series in zip(*factor_samples)],
         "quarters": [
             {"time": times[index], "values": values[:, index].tolist()}
             for index in (25, 50, 75, 100)

@@ -135,34 +135,51 @@ function canvasContext(canvas) {
   return { context, width, height };
 }
 
+function chartRange(series) {
+  const values = series.flat();
+  return { min: Math.min(0, ...values), max: Math.max(1, ...values) };
+}
+
+function scalePosition(value, { min, max }) {
+  return (value / 2 - min / 2) / (max / 2 - min / 2);
+}
+
 function drawLineChart(canvas, times, values, indices, labels) {
   const { context, width, height } = canvasContext(canvas);
-  const left = 40;
+  const range = chartRange(indices.map((index) => values[index]));
   const top = 12;
   const right = width - 20;
   const bottom = height - 35;
-  const x = (time) => left + time * (right - left);
-  const y = (value) => bottom - value * (bottom - top);
   const ticks = width >= 520
     ? [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1]
     : [0, 0.25, 0.5, 0.75, 1];
+  const tickLabels = ticks.map((tick) => formatValue(range.min * (1 - tick) + range.max * tick));
+  const left = Math.max(56, ...tickLabels.map((label) => context.measureText(label).width + 27));
+  const x = (time) => left + time * (right - left);
+  const y = (value) => bottom - scalePosition(value, range) * (bottom - top);
 
   context.strokeStyle = "#dce5ed";
   context.fillStyle = "#506275";
-  for (const tick of ticks) {
+  ticks.forEach((tick, index) => {
+    const yTick = bottom - tick * (bottom - top);
     context.beginPath();
-    context.moveTo(left, y(tick));
-    context.lineTo(right, y(tick));
+    context.moveTo(left, yTick);
+    context.lineTo(right, yTick);
     context.moveTo(x(tick), top);
     context.lineTo(x(tick), bottom);
     context.stroke();
     context.textAlign = "right";
     context.textBaseline = "middle";
-    context.fillText(formatNumber(tick), left - 7, y(tick));
+    context.fillText(tickLabels[index], left - 7, yTick);
     context.textAlign = "center";
     context.fillText(formatNumber(tick), x(tick), bottom + 12);
-  }
-  context.fillText("Время", width / 2, height - 6);
+  });
+  context.fillText("Нормированное время t", (left + right) / 2, height - 7);
+  context.save();
+  context.translate(12, (top + bottom) / 2);
+  context.rotate(-Math.PI / 2);
+  context.fillText("Условный индекс", 0, 0);
+  context.restore();
 
   for (const index of indices) {
     context.strokeStyle = chartColors[index];
@@ -214,7 +231,7 @@ function drawLineChart(canvas, times, values, indices, labels) {
   });
 }
 
-function drawRadarChart(canvas, values, time, labels) {
+function drawRadarChart(canvas, values, time, labels, range) {
   const { context, width, height } = canvasContext(canvas);
   const centerX = width / 2;
   const centerY = height / 2;
@@ -254,7 +271,7 @@ function drawRadarChart(canvas, values, time, labels) {
     context.fillText(`X${index + 1}`, ...point(index, labelLevel));
   });
 
-  polygon(values);
+  polygon(values.map((value) => scalePosition(value, range)));
   context.fillStyle = "rgba(21, 93, 101, 0.22)";
   context.fill();
   context.strokeStyle = "#155d65";
@@ -281,7 +298,7 @@ function drawRadarChart(canvas, values, time, labels) {
       return { series };
     },
     point({ series }) {
-      const [x, y] = point(series, values[series]);
+      const [x, y] = point(series, scalePosition(values[series], range));
       return {
         x,
         y,
