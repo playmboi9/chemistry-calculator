@@ -45,7 +45,7 @@
               <dt><code>Xᵢ(0)</code></dt><dd>Начальное значение показателя. Например, <code>X₂(0)</code> задаёт начальный индекс времени ликвидации.</dd>
               <dt><code>Fⱼ(t)</code></dt><dd>Внешний фактор. Его можно задать числом или формулой от времени.</dd>
               <dt><code>fᵢ⁺, fᵢ⁻</code></dt><dd>Слагаемые в формуле изменения показателя. Коэффициент умножает выражение из поля ввода.</dd>
-              <dt><code>Xmax</code></dt><dd>Положительный масштаб, на который делится правая часть уравнения.</dd>
+              <dt><code>Xmax</code></dt><dd>Число, на которое программа делит скорость изменения показателя.</dd>
             </dl>
           </section>
           <section aria-labelledby="model-equation-title">
@@ -86,8 +86,8 @@
             <div id="initial-fields" class="initial-fields"></div>
           </details>
           <details>
-            <summary>Пределы показателей <span>Xmax</span></summary>
-            <p class="hint">Каждый Xmax — положительный масштаб. На него делится правая часть уравнения.</p>
+            <summary>Делители в формулах <span>(Xmax)</span></summary>
+            <p class="hint">Чем больше Xmax, тем медленнее меняется показатель при тех же условиях.</p>
             <div id="scale-fields" class="initial-fields"></div>
           </details>
           <details>
