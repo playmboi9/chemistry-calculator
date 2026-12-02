@@ -101,18 +101,17 @@ function setOptions(select, titles, prefix, allLabel) {
 }
 
 function applyPreset() {
-  const { initial, factors, scales = model.scales, coefficients, expressions } =
-    model.presets[form.elements.preset.value];
+  const { initial, factors } = model.presets[form.elements.preset.value];
   initial.forEach((value, index) => {
     form.elements[`state-${index}`].value = value;
-    form.elements[`scale-${index}`].value = scales[index];
+    form.elements[`scale-${index}`].value = model.scales[index];
   });
   factors.forEach((profile, index) => {
     form.elements[`factor-${index}`].value = profile;
   });
   model.terms.forEach(({ value, expression }, index) => {
-    form.elements[`coefficient-${index}`].value = coefficients?.[index] ?? value;
-    form.elements[`expression-${index}`].value = expressions?.[index] ?? expression;
+    form.elements[`coefficient-${index}`].value = value;
+    form.elements[`expression-${index}`].value = expression;
   });
 }
 

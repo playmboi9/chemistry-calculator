@@ -77,13 +77,6 @@ MODEL = {
             "initial": INITIAL,
             "factors": BASE_FACTORS[:4] + ["0.70"] + BASE_FACTORS[5:],
         },
-        "control": {
-            "initial": INITIAL,
-            "factors": BASE_FACTORS,
-            "scales": SCALES[:3] + [1.6] + SCALES[4:],
-            "coefficients": [2.5 if term[0] == "f4+" else 0 for term in TERMS],
-            "expressions": ["0.96 + 0.2*t^2" if term[0] == "f4+" else term[3] for term in TERMS],
-        },
     },
 }
 

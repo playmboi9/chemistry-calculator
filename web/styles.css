@@ -171,7 +171,6 @@ h2 { font: 600 1.34rem/1.2 Georgia, serif; letter-spacing: -.02em; }
   color: #114f52;
   font-weight: 650;
 }
-.preset-choices label:last-child { grid-column: 1 / -1; }
 .preset-choices input { accent-color: var(--accent); margin: 0; }
 .preset-choices input { flex: 0 0 auto; }
 
