@@ -5,12 +5,17 @@ const statusMessage = document.querySelector("#status");
 const results = document.querySelector("#results");
 const stateFilter = document.querySelector("#state-filter");
 const factorFilter = document.querySelector("#factor-filter");
+const modelHelp = document.querySelector("#model-help");
+const openModelHelp = document.querySelector("#open-model-help");
+const comparisonFilter = document.querySelector("#comparison-filter");
+const compareButton = document.querySelector("#compare-scenarios");
 const browserRuntime = document.documentElement.dataset.runtime === "browser";
 const calculator = createCalculatorAPI(browserRuntime);
 const decimal = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 });
 const preciseDecimal = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 7 });
 let model;
 let result;
+let comparison;
 let inputsChanged = false;
 let requestVersion = 0;
 
@@ -89,7 +94,7 @@ function addInputs() {
 }
 
 function setOptions(select, titles, prefix, allLabel) {
-  select.append(new Option(allLabel, "all"));
+  if (allLabel) select.append(new Option(allLabel, "all"));
   titles.forEach((title, index) => {
     select.append(new Option(`${prefix}${index + 1} · ${title}`, index));
   });
@@ -155,6 +160,50 @@ function renderCharts() {
     const { time, values } = result.quarters[index];
     drawRadarChart(canvas, values, time, model.states, quarterRange);
   });
+  if (comparison) renderComparison();
+}
+
+function renderComparison() {
+  const index = Number(comparisonFilter.value);
+  const { early, late } = comparison;
+  const earlyValues = early.states[index];
+  const lateValues = late.states[index];
+  const differences = lateValues.map((value, sample) => value - earlyValues[sample]);
+  const peak = Math.max(0.0000001, ...differences.map(Math.abs));
+  const label = `X${index + 1} · ${model.states[index]}`;
+
+  document.querySelector("#comparison-early").textContent = formatValue(earlyValues.at(-1));
+  document.querySelector("#comparison-late").textContent = formatValue(lateValues.at(-1));
+  document.querySelector("#comparison-delta").textContent = formatValue(differences.at(-1));
+  drawLineChart(
+    document.querySelector("#comparison-chart"), early.times, [differences], [0], [label],
+    { range: { min: -peak, max: peak }, axisLabel: "Разница индексов" },
+  );
+}
+
+async function compareScenarios() {
+  document.querySelector("#comparison").hidden = false;
+  document.querySelector("#comparison-title").focus();
+  if (comparison) return;
+
+  const status = document.querySelector("#comparison-status");
+  compareButton.disabled = true;
+  status.textContent = "Считаем ранний и поздний сценарии…";
+  try {
+    const coefficients = model.terms.map(({ value }) => value);
+    const [early, late] = await Promise.all([
+      calculator.calculate({ ...model.presets.early, coefficients }),
+      calculator.calculate({ ...model.presets.late, coefficients }),
+    ]);
+    comparison = { early, late };
+    document.querySelector("#comparison-content").hidden = false;
+    renderComparison();
+    status.textContent = "";
+  } catch (error) {
+    status.textContent = `Сравнение не рассчитано. ${error.message}`;
+  } finally {
+    compareButton.disabled = false;
+  }
 }
 
 function renderResults() {
@@ -233,8 +282,19 @@ async function start() {
   try {
     model = await calculator.model();
     addInputs();
+    for (const [prefix, titles, id] of [
+      ["X", model.states, "#help-states"],
+      ["F", model.factors, "#help-factors"],
+    ]) {
+      document.querySelector(id).replaceChildren(...titles.map((title, index) =>
+        element("li", `${prefix}${index + 1} — ${title}`)
+      ));
+    }
+    document.querySelector("#model-glossary").hidden = false;
     setOptions(stateFilter, model.states, "X", "Все показатели");
     setOptions(factorFilter, model.factors, "F", "Все факторы");
+    setOptions(comparisonFilter, model.states, "X");
+    comparisonFilter.value = "1";
     applyPreset();
     presetOptions.disabled = false;
     await calculate();
@@ -263,5 +323,9 @@ presetOptions.addEventListener("change", () => {
 });
 stateFilter.addEventListener("change", renderCharts);
 factorFilter.addEventListener("change", renderCharts);
+openModelHelp.addEventListener("click", () => modelHelp.showModal());
+modelHelp.addEventListener("close", () => openModelHelp.focus());
+compareButton.addEventListener("click", compareScenarios);
+comparisonFilter.addEventListener("change", renderComparison);
 window.addEventListener("resize", renderCharts);
 start();

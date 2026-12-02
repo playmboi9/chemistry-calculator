@@ -17,13 +17,57 @@
           <h1>Выбросы химических веществ</h1>
           <p>Учебная модель последствий аварии с расчётом на интервале от 0 до 1.</p>
         </div>
-        <nav id="result-nav" aria-label="Графики результатов" hidden>
-          <a href="#dynamics">Показатели</a>
-          <a href="#factors">Факторы</a>
-          <a href="#snapshots">Срезы</a>
-        </nav>
+        <div class="header-actions">
+          <nav id="result-nav" aria-label="Графики результатов" hidden>
+            <a href="#dynamics">Показатели</a>
+            <a href="#factors">Факторы</a>
+            <a href="#snapshots">Срезы</a>
+          </nav>
+          <button id="open-model-help" type="button" aria-haspopup="dialog" aria-controls="model-help"><span aria-hidden="true">?</span> О модели</button>
+        </div>
       </div>
     </header>
+
+    <dialog id="model-help" aria-labelledby="model-help-title">
+      <div class="help-header">
+        <h2 id="model-help-title">Как работает калькулятор</h2>
+        <form method="dialog">
+          <button type="submit" class="secondary-button" autofocus>Закрыть</button>
+        </form>
+      </div>
+      <div class="help-body">
+        <p>Калькулятор показывает, как со временем меняются 11 условных показателей последствий аварии. Выберите готовый сценарий или измените параметры и нажмите «Рассчитать».</p>
+
+        <div class="help-grid">
+          <section aria-labelledby="model-inputs-title">
+            <h3 id="model-inputs-title">Что задаём в форме</h3>
+            <dl class="model-notation">
+              <dt><code>Xᵢ(0)</code></dt><dd>Начальное значение показателя. Например, <code>X₂(0)</code> задаёт начальный индекс времени ликвидации.</dd>
+              <dt><code>Fⱼ(t)</code></dt><dd>Внешний фактор. Его можно задать числом или формулой от времени.</dd>
+              <dt><code>fᵢ⁺, fᵢ⁻</code></dt><dd>Слагаемые в формуле изменения показателя. Коэффициент умножает выражение из поля ввода.</dd>
+              <dt><code>Xmax</code></dt><dd>Положительный масштаб, на который делится правая часть уравнения.</dd>
+            </dl>
+          </section>
+          <section aria-labelledby="model-equation-title">
+            <h3 id="model-equation-title">Как получается график</h3>
+            <p class="help-formula"><code>dXᵢ/dt = (fᵢ⁺ − fᵢ⁻) / Xmax</code></p>
+            <p>Правая часть задаёт скорость изменения показателя в данный момент. SciPy численно решает систему, а на график выводятся 101 точка от <code>t = 0</code> до <code>t = 1</code>. Лепестковые диаграммы показывают состояние в конце каждой четверти.</p>
+            <p>Если скорость почти постоянна, линия выглядит прямой. Изгиб появляется, когда скорость заметно меняется.</p>
+          </section>
+        </div>
+        <section class="help-example" aria-labelledby="model-compare-title">
+          <h3 id="model-compare-title">Раннее и позднее оповещение</h3>
+          <p>Два готовых сценария различаются только <code>F₅</code>, условным временем до начала оповещения. При текущих формулах эффект небольшой. В разделе «Сравнение сценариев» выберите показатель и посмотрите, на сколько поздний результат отличается от раннего в каждый момент.</p>
+        </section>
+        <details id="model-glossary" hidden>
+          <summary>Список показателей и факторов</summary>
+          <div class="help-grid">
+            <section><h3>Показатели X</h3><ul id="help-states"></ul></section>
+            <section><h3>Внешние факторы F</h3><ul id="help-factors"></ul></section>
+          </div>
+        </details>
+      </div>
+    </dialog>
 
     <main class="page-width workspace">
       <aside class="card controls">
@@ -71,9 +115,12 @@
               <h2>Динамика последствий</h2>
               <p class="section-note">Сводка на момент t = 1</p>
             </div>
-            <div class="chart-filter">
-              <label for="state-filter">Показатель</label>
-              <select id="state-filter"></select>
+            <div class="chart-actions">
+              <button id="compare-scenarios" class="secondary-button" type="button">Сравнить сценарии</button>
+              <div class="chart-filter">
+                <label for="state-filter">Показатель</label>
+                <select id="state-filter"></select>
+              </div>
             </div>
           </div>
           <div class="metrics" id="metrics" aria-label="Показатели к концу расчёта"></div>
@@ -82,6 +129,31 @@
           </div>
           <p class="chart-hint">Наведите курсор или коснитесь графика, чтобы увидеть значения в выбранный момент.</p>
           <ul class="legend" id="state-legend" aria-label="Легенда показателей"></ul>
+        </section>
+
+        <section class="card chart-card" id="comparison" aria-labelledby="comparison-title" hidden>
+          <div class="section-heading">
+            <div>
+              <h2 id="comparison-title" tabindex="-1">Сравнение сценариев</h2>
+              <p class="section-note">Сравниваются два готовых сценария. Между ними меняется только задержка оповещения F₅.</p>
+            </div>
+          </div>
+          <p id="comparison-status" class="status" role="status"></p>
+          <div id="comparison-content" hidden>
+            <div class="comparison-bar">
+              <label for="comparison-filter">Показатель</label>
+              <select id="comparison-filter"></select>
+            </div>
+            <dl class="metrics comparison-metrics" aria-label="Значения в конце расчёта">
+              <div class="metric"><dt>Раннее при t = 1</dt><dd id="comparison-early"></dd></div>
+              <div class="metric"><dt>Позднее при t = 1</dt><dd id="comparison-late"></dd></div>
+              <div class="metric"><dt>Позднее − раннее</dt><dd id="comparison-delta"></dd></div>
+            </dl>
+            <div class="plot">
+              <canvas id="comparison-chart" class="line-chart" role="img" tabindex="0" aria-label="График разницы между поздним и ранним сценариями" aria-describedby="line-keys"></canvas>
+            </div>
+            <p class="chart-hint">Ноль означает совпадение. Вертикальная шкала подобрана под величину разницы.</p>
+          </div>
         </section>
 
         <section class="card chart-card" id="factors">
