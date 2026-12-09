@@ -56,8 +56,8 @@
           </section>
         </div>
         <section class="help-example" aria-labelledby="model-compare-title">
-          <h3 id="model-compare-title">Раннее и позднее оповещение</h3>
-          <p>Два готовых сценария различаются только <code>F₅</code>, условным временем до начала оповещения. При текущих формулах эффект небольшой. В разделе «Сравнение сценариев» выберите показатель и посмотрите, на сколько поздний результат отличается от раннего в каждый момент.</p>
+          <h3 id="model-compare-title">Сравнение сценариев</h3>
+          <p>В паре «Время оповещения» меняется только <code>F₅</code>, в паре «Количество убежищ» — только <code>F₇</code>. Кнопка «Сравнить сценарии» выводит обе линии выбранной пары на один график. По умолчанию показан индекс эффективности оповещения <code>X₁₁</code>.</p>
         </section>
         <details id="model-glossary" hidden>
           <summary>Список показателей и факторов</summary>
@@ -78,6 +78,8 @@
             <div class="preset-choices">
               <label><input type="radio" name="preset" value="early" checked> Раннее оповещение</label>
               <label><input type="radio" name="preset" value="late"> Позднее оповещение</label>
+              <label><input type="radio" name="preset" value="fewerShelters"> Мало убежищ</label>
+              <label><input type="radio" name="preset" value="moreShelters"> Много убежищ</label>
             </div>
           </fieldset>
           <details>
@@ -134,24 +136,31 @@
           <div class="section-heading">
             <div>
               <h2 id="comparison-title" tabindex="-1">Сравнение сценариев</h2>
-              <p class="section-note">Сравниваются два готовых сценария. Между ними меняется только задержка оповещения F₅.</p>
             </div>
           </div>
           <p id="comparison-status" class="status" role="status"></p>
           <div id="comparison-content" hidden>
             <div class="comparison-bar">
-              <label for="comparison-filter">Показатель</label>
-              <select id="comparison-filter"></select>
+              <label class="chart-filter" for="comparison-pair">Пара сценариев
+                <select id="comparison-pair">
+                  <option value="shelters">Количество убежищ</option>
+                  <option value="notification">Время оповещения</option>
+                </select>
+              </label>
+              <label class="chart-filter" for="comparison-filter">Показатель
+                <select id="comparison-filter"></select>
+              </label>
             </div>
+            <p id="comparison-note" class="section-note"></p>
             <dl class="metrics comparison-metrics" aria-label="Значения в конце расчёта">
-              <div class="metric"><dt>Раннее при t = 1</dt><dd id="comparison-early"></dd></div>
-              <div class="metric"><dt>Позднее при t = 1</dt><dd id="comparison-late"></dd></div>
-              <div class="metric"><dt>Позднее − раннее</dt><dd id="comparison-delta"></dd></div>
+              <div class="metric"><dt id="comparison-first-label"></dt><dd id="comparison-first"></dd></div>
+              <div class="metric"><dt id="comparison-second-label"></dt><dd id="comparison-second"></dd></div>
+              <div class="metric"><dt>Разница (второе − первое)</dt><dd id="comparison-delta"></dd></div>
             </dl>
             <div class="plot">
-              <canvas id="comparison-chart" class="line-chart" role="img" tabindex="0" aria-label="График разницы между поздним и ранним сценариями" aria-describedby="line-keys"></canvas>
+              <canvas id="comparison-chart" class="line-chart" role="img" tabindex="0" aria-label="График двух сценариев" aria-describedby="line-keys"></canvas>
             </div>
-            <p class="chart-hint">Ноль означает совпадение. Вертикальная шкала подобрана под величину разницы.</p>
+            <ul class="legend" id="comparison-legend" aria-label="Линии сценариев"></ul>
           </div>
         </section>
 

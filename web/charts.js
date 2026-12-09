@@ -144,9 +144,9 @@ function scalePosition(value, { min, max }) {
   return (value / 2 - min / 2) / (max / 2 - min / 2);
 }
 
-function drawLineChart(canvas, times, values, indices, labels, options = {}) {
+function drawLineChart(canvas, times, values, indices, labels, { dashedIndex } = {}) {
   const { context, width, height } = canvasContext(canvas);
-  const range = options.range ?? chartRange(indices.map((index) => values[index]));
+  const range = chartRange(indices.map((index) => values[index]));
   const top = 12;
   const right = width - 20;
   const bottom = height - 35;
@@ -178,23 +178,13 @@ function drawLineChart(canvas, times, values, indices, labels, options = {}) {
   context.save();
   context.translate(12, (top + bottom) / 2);
   context.rotate(-Math.PI / 2);
-  context.fillText(options.axisLabel ?? "Условный индекс", 0, 0);
+  context.fillText("Условный индекс", 0, 0);
   context.restore();
-
-  if (options.range) {
-    context.save();
-    context.strokeStyle = "#738781";
-    context.setLineDash([4, 4]);
-    context.beginPath();
-    context.moveTo(left, y(0));
-    context.lineTo(right, y(0));
-    context.stroke();
-    context.restore();
-  }
 
   for (const index of indices) {
     context.strokeStyle = chartColors[index];
     context.lineWidth = 2;
+    context.setLineDash(index === dashedIndex ? [7, 5] : []);
     context.beginPath();
     context.moveTo(x(times[0]), y(values[index][0]));
     for (let point = 1; point < times.length; point++) {
@@ -202,6 +192,7 @@ function drawLineChart(canvas, times, values, indices, labels, options = {}) {
     }
     context.stroke();
   }
+  context.setLineDash([]);
 
   enableChartInspection(canvas, {
     pointer(mouseX, mouseY) {

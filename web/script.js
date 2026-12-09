@@ -7,8 +7,21 @@ const stateFilter = document.querySelector("#state-filter");
 const factorFilter = document.querySelector("#factor-filter");
 const modelHelp = document.querySelector("#model-help");
 const openModelHelp = document.querySelector("#open-model-help");
+const comparisonPair = document.querySelector("#comparison-pair");
 const comparisonFilter = document.querySelector("#comparison-filter");
 const compareButton = document.querySelector("#compare-scenarios");
+const comparisonPairs = {
+  shelters: {
+    presets: ["fewerShelters", "moreShelters"],
+    labels: ["Мало убежищ", "Много убежищ"],
+    note: "Количество убежищ F₇ меняется с 0,30 до 0,85. Время до оповещения одинаковое.",
+  },
+  notification: {
+    presets: ["early", "late"],
+    labels: ["Раннее оповещение", "Позднее оповещение"],
+    note: "Время до оповещения F₅ меняется с 0,20 до 0,70. Остальные условия одинаковые.",
+  },
+};
 const browserRuntime = document.documentElement.dataset.runtime === "browser";
 const calculator = createCalculatorAPI(browserRuntime);
 const decimal = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 });
@@ -163,21 +176,31 @@ function renderCharts() {
 }
 
 function renderComparison() {
+  const { presets, labels, note } = comparisonPairs[comparisonPair.value];
   const index = Number(comparisonFilter.value);
-  const { early, late } = comparison;
-  const earlyValues = early.states[index];
-  const lateValues = late.states[index];
-  const differences = lateValues.map((value, sample) => value - earlyValues[sample]);
-  const peak = Math.max(0.0000001, ...differences.map(Math.abs));
-  const label = `X${index + 1} · ${model.states[index]}`;
+  const [first, second] = presets.map((preset) => comparison[preset]);
+  const values = [first.states[index], second.states[index]];
+  const [firstEnd, secondEnd] = values.map((series) => series.at(-1));
 
-  document.querySelector("#comparison-early").textContent = formatValue(earlyValues.at(-1));
-  document.querySelector("#comparison-late").textContent = formatValue(lateValues.at(-1));
-  document.querySelector("#comparison-delta").textContent = formatValue(differences.at(-1));
+  document.querySelector("#comparison-note").textContent = note;
+  document.querySelector("#comparison-first-label").textContent = `${labels[0]} при t = 1`;
+  document.querySelector("#comparison-second-label").textContent = `${labels[1]} при t = 1`;
+  document.querySelector("#comparison-first").textContent = formatValue(firstEnd);
+  document.querySelector("#comparison-second").textContent = formatValue(secondEnd);
+  document.querySelector("#comparison-delta").textContent = formatValue(secondEnd - firstEnd);
+  const canvas = document.querySelector("#comparison-chart");
+  canvas.setAttribute("aria-label", `X${index + 1} · ${model.states[index]}. ${labels.join(" и ")}`);
   drawLineChart(
-    document.querySelector("#comparison-chart"), early.times, [differences], [0], [label],
-    { range: { min: -peak, max: peak }, axisLabel: "Разница индексов" },
+    canvas, first.times, values, [0, 1], labels, { dashedIndex: 1 },
   );
+  document.querySelector("#comparison-legend").replaceChildren(...labels.map((label, index) => {
+    const item = element("li");
+    const swatch = element("span", undefined, index === 1 ? "swatch swatch-dashed" : "swatch");
+    swatch.style.color = chartColors[index];
+    if (index === 0) swatch.style.backgroundColor = chartColors[index];
+    item.append(swatch, label);
+    return item;
+  }));
 }
 
 async function compareScenarios() {
@@ -187,14 +210,14 @@ async function compareScenarios() {
 
   const status = document.querySelector("#comparison-status");
   compareButton.disabled = true;
-  status.textContent = "Считаем ранний и поздний сценарии…";
+  status.textContent = "Считаем обе пары сценариев…";
   try {
     const coefficients = model.terms.map(({ value }) => value);
-    const [early, late] = await Promise.all([
-      calculator.calculate({ ...model.presets.early, coefficients }),
-      calculator.calculate({ ...model.presets.late, coefficients }),
-    ]);
-    comparison = { early, late };
+    const presets = Object.values(comparisonPairs).flatMap(({ presets }) => presets);
+    const computed = await Promise.all(presets.map(async (preset) => [
+      preset, await calculator.calculate({ ...model.presets[preset], coefficients }),
+    ]));
+    comparison = Object.fromEntries(computed);
     document.querySelector("#comparison-content").hidden = false;
     renderComparison();
     status.textContent = "";
@@ -293,7 +316,7 @@ async function start() {
     setOptions(stateFilter, model.states, "X", "Все показатели");
     setOptions(factorFilter, model.factors, "F", "Все факторы");
     setOptions(comparisonFilter, model.states, "X");
-    comparisonFilter.value = "1";
+    comparisonFilter.value = String(model.states.length - 1);
     applyPreset();
     presetOptions.disabled = false;
     await calculate();
@@ -325,6 +348,7 @@ factorFilter.addEventListener("change", renderCharts);
 openModelHelp.addEventListener("click", () => modelHelp.showModal());
 modelHelp.addEventListener("close", () => openModelHelp.focus());
 compareButton.addEventListener("click", compareScenarios);
+comparisonPair.addEventListener("change", renderComparison);
 comparisonFilter.addEventListener("change", renderComparison);
 window.addEventListener("resize", renderCharts);
 start();

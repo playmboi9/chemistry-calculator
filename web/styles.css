@@ -243,7 +243,8 @@ summary { cursor: pointer; font-weight: 650; padding: .55rem 0; }
   margin-top: .85rem;
 }
 .comparison-bar select { max-width: 100%; }
-.comparison-metrics { margin-bottom: .85rem; }
+.comparison-metrics { margin: .85rem 0; }
+#comparison-legend .swatch-dashed { border-top: 2px dashed currentColor; }
 .comparison-metrics dt { color: var(--muted); font-size: .875rem; }
 .comparison-metrics dd {
   margin: 0;

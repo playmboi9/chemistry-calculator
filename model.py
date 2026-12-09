@@ -77,6 +77,14 @@ MODEL = {
             "initial": INITIAL,
             "factors": BASE_FACTORS[:4] + ["0.70"] + BASE_FACTORS[5:],
         },
+        "fewerShelters": {
+            "initial": INITIAL,
+            "factors": BASE_FACTORS[:4] + ["0.45", BASE_FACTORS[5], "0.30"],
+        },
+        "moreShelters": {
+            "initial": INITIAL,
+            "factors": BASE_FACTORS[:4] + ["0.45", BASE_FACTORS[5], "0.85"],
+        },
     },
 }
 
