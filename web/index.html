@@ -20,8 +20,11 @@
         <div class="header-actions">
           <nav id="result-nav" aria-label="Графики результатов" hidden>
             <a href="#dynamics">Показатели</a>
+            <a href="#nonlinearity">Нелинейность</a>
             <a href="#factors">Факторы</a>
             <a href="#snapshots">Срезы</a>
+            <a href="#equations">Формулы</a>
+            <button id="print-results" class="secondary-button" type="button">Печать результатов</button>
           </nav>
           <button id="open-model-help" type="button" aria-haspopup="dialog" aria-controls="model-help"><span aria-hidden="true">?</span> О модели</button>
         </div>
@@ -45,14 +48,15 @@
               <dt><code>Xᵢ(0)</code></dt><dd>Начальное значение показателя. Например, <code>X₂(0)</code> задаёт начальный индекс времени ликвидации.</dd>
               <dt><code>Fⱼ(t)</code></dt><dd>Внешний фактор. Его можно задать числом или формулой от времени.</dd>
               <dt><code>fᵢ⁺, fᵢ⁻</code></dt><dd>Слагаемые в формуле изменения показателя. Коэффициент умножает выражение из поля ввода.</dd>
-              <dt><code>Xmax</code></dt><dd>Число, на которое программа делит скорость изменения показателя.</dd>
+              <dt><code>X<sub>i</sub><sup>max</sup></code></dt><dd>Число, на которое программа делит скорость изменения показателя.</dd>
             </dl>
           </section>
           <section aria-labelledby="model-equation-title">
             <h3 id="model-equation-title">Как получается график</h3>
-            <p class="help-formula"><code>dXᵢ/dt = (fᵢ⁺ − fᵢ⁻) / Xmax</code></p>
+            <p class="help-formula"><code>dXᵢ/dt = (fᵢ⁺ − fᵢ⁻) / X<sub>i</sub><sup>max</sup></code></p>
             <p>Правая часть задаёт скорость изменения показателя в данный момент. SciPy численно решает систему, а на график выводятся 101 точка от <code>t = 0</code> до <code>t = 1</code>. Лепестковые диаграммы показывают состояние в конце каждой четверти.</p>
             <p>Если скорость почти постоянна, линия выглядит прямой. Изгиб появляется, когда скорость заметно меняется.</p>
+            <p>Выберите один показатель, чтобы рассмотреть небольшие изменения на шкале этого показателя. Уравнения последнего расчёта приведены под графиками.</p>
           </section>
         </div>
         <section class="help-example" aria-labelledby="model-compare-title">
@@ -82,23 +86,30 @@
               <label><input type="radio" name="preset" value="moreShelters"> Много убежищ</label>
             </div>
           </fieldset>
+          <fieldset class="z-parameters" aria-describedby="z-help">
+            <legend>Коэффициенты Z</legend>
+            <p class="hint" id="z-help"><code>f₄⁺(X₁) = Z₁X₁³ + Z₂X₁² + Z₃X₁ + Z₄</code></p>
+            <div id="z-fields" class="z-fields"></div>
+            <button id="randomize-z" class="secondary-button" type="button" disabled>Случайные числа Z</button>
+            <p class="hint">Кнопка заполняет Z и пересчитывает графики. В течение расчёта числа фиксированы.</p>
+          </fieldset>
           <details>
-            <summary>Начальные условия <span>X(0)</span></summary>
+            <summary>Начальные условия <span>Xᵢ(0)</span></summary>
             <div id="initial-fields" class="initial-fields"></div>
           </details>
           <details>
-            <summary>Делители в формулах <span>(Xmax)</span></summary>
-            <p class="hint">Чем больше Xmax, тем медленнее меняется показатель при тех же условиях.</p>
+            <summary>Делители в формулах <span>X<sub>i</sub><sup>max</sup></span></summary>
+            <p class="hint">Чем больше делитель, тем медленнее меняется показатель при тех же условиях.</p>
             <div id="scale-fields" class="initial-fields"></div>
           </details>
           <details>
-            <summary>Внешние факторы <span>F(t)</span></summary>
+            <summary>Внешние факторы <span>Fⱼ(t)</span></summary>
             <p class="hint" id="factor-help">Введите число или формулу от t. Например, <code>0.4 + 0.1*t^2</code>.</p>
             <div id="factor-fields"></div>
           </details>
           <details>
             <summary>Зависимости модели <span>Коэффициенты</span></summary>
-            <p class="hint" id="term-help">В формулах доступны X1…X11, F1…F7 и t. Коэффициент умножает выражение. Ноль отключает слагаемое.</p>
+            <p class="hint" id="term-help">В формулах доступны X₁…X₁₁, F₁…F₇, Z₁…Z₄ и t. Индексы можно вводить обычными цифрами. Ноль в поле коэффициента отключает слагаемое.</p>
             <p class="hint">Используйте десятичную точку, операции +, −, *, /, ^ и функции sqrt, sin, cos, exp, log, abs.</p>
             <div id="coefficient-fields"></div>
           </details>
@@ -132,6 +143,13 @@
           <ul class="legend" id="state-legend" aria-label="Легенда показателей"></ul>
         </section>
 
+        <section class="card chart-card" id="nonlinearity" aria-labelledby="nonlinearity-title">
+          <h2 id="nonlinearity-title">Нелинейность по каждому показателю</h2>
+          <p class="section-note">Пунктир на графике Xᵢ(t) соединяет начало и конец расчёта. На втором графике показано отклонение от этой прямой. При линейной динамике ΔXᵢ(t) равно нулю во всех точках. Шкала своя у каждого графика.</p>
+          <p class="help-formula"><code>ΔXᵢ(t) = Xᵢ(t) − [(1 − t) × Xᵢ(0) + t × Xᵢ(1)]</code></p>
+          <div class="state-details" id="state-details"></div>
+        </section>
+
         <section class="card chart-card" id="comparison" aria-labelledby="comparison-title" hidden>
           <div class="section-heading">
             <div>
@@ -152,6 +170,7 @@
               </label>
             </div>
             <p id="comparison-note" class="section-note"></p>
+            <p id="comparison-indicator" class="section-note"></p>
             <dl class="metrics comparison-metrics" aria-label="Значения в конце расчёта">
               <div class="metric"><dt id="comparison-first-label"></dt><dd id="comparison-first"></dd></div>
               <div class="metric"><dt id="comparison-second-label"></dt><dd id="comparison-second"></dd></div>
@@ -176,6 +195,7 @@
             <canvas id="factor-chart" class="line-chart" role="img" tabindex="0" aria-label="График внешних факторов" aria-describedby="line-keys"></canvas>
           </div>
           <ul class="legend" id="factor-legend" aria-label="Легенда факторов"></ul>
+          <ul id="factor-profiles" class="equation-list" aria-label="Профили внешних факторов в последнем расчёте"></ul>
         </section>
 
         <section class="card chart-card" id="snapshots">
@@ -187,6 +207,21 @@
             <div class="table-wrap" id="quarter-table"></div>
           </details>
         </section>
+
+        <section class="card chart-card" id="equations" aria-labelledby="equations-title">
+          <h2 id="equations-title">Формулы модели</h2>
+          <p class="section-note">Уравнение баланса в системе (4) задания</p>
+          <p class="help-formula">
+            <code>dXᵢ(t)/dt = [fᵢ⁺(X(t), F(t)) − fᵢ⁻(X(t), F(t))] / X<sub>i</sub><sup>max</sup></code>
+          </p>
+          <p class="section-note">На рисунке системы (4) приведены 13 уравнений. В расчёте используются 11 показателей с нумерацией таблицы 1. В вычитаемых слагаемых используются модули табличных коэффициентов.</p>
+          <p class="section-note">В готовых сценариях для f₄⁺ используется кубический полином по X₁.</p>
+          <p class="help-formula"><code>f₄⁺(X₁) = Z₁X₁³ + Z₂X₁² + Z₃X₁ + Z₄</code></p>
+          <h3>Подстановка из последнего расчёта</h3>
+          <p id="z-used" class="section-note"></p>
+          <ol id="model-equations" class="equation-list"></ol>
+        </section>
+
       </section>
     </main>
   </body>

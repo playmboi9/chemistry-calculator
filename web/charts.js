@@ -4,6 +4,7 @@ const chartColors = [
 ];
 const chartInspections = new WeakMap();
 let dismissActiveInspection;
+let printingCharts = false;
 
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") dismissActiveInspection?.();
@@ -124,9 +125,11 @@ function enableChartInspection(canvas, interactions) {
 }
 
 function canvasContext(canvas) {
-  const width = canvas.clientWidth;
-  const height = canvas.clientHeight;
-  const density = window.devicePixelRatio || 1;
+  const lineChart = canvas.classList.contains("line-chart");
+  const compact = canvas.classList.contains("compact-chart");
+  const width = printingCharts ? (lineChart && !compact ? 680 : 320) : canvas.clientWidth;
+  const height = printingCharts ? (compact ? 164 : lineChart ? 290 : 190) : canvas.clientHeight;
+  const density = printingCharts ? 3 : window.devicePixelRatio || 1;
   canvas.width = Math.round(width * density);
   canvas.height = Math.round(height * density);
   const context = canvas.getContext("2d");
@@ -144,16 +147,91 @@ function scalePosition(value, { min, max }) {
   return (value / 2 - min / 2) / (max / 2 - min / 2);
 }
 
-function drawLineChart(canvas, times, values, indices, labels, { dashedIndex } = {}) {
+function drawSeriesLabels(context, times, values, indices, labels, x, y, left, right, bottom) {
+  const placed = [];
+  context.font = "600 12px system-ui, sans-serif";
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  const samples = [0.55, 0.26, 0.78, 0.38, 0.65, 0.15, 0.87];
+
+  indices.forEach((index, order) => {
+    const label = labels[index].split(" · ", 1)[0];
+    const width = Math.min(context.measureText(label).width + 8, right - left);
+    const candidates = samples.map((_, slot) => {
+      const sample = Math.round(samples[(slot + order) % samples.length] * (times.length - 1));
+      const anchor = y(values[index][sample]);
+      const center = Math.min(right - width / 2, Math.max(left + width / 2, x(times[sample])));
+      return { sample, anchor, center };
+    });
+
+    let best;
+    for (const offset of [13, 30, 47, 64, -13, -30]) {
+      for (const { sample, anchor, center } of candidates) {
+        const labelY = anchor - offset;
+        if (labelY < 9 || labelY > bottom - 4 || placed.some((other) =>
+          Math.abs(labelY - other.y) < 16 && Math.abs(center - other.x) < (width + other.width) / 2
+        )) continue;
+        const crossings = indices.filter((series) => Math.abs(y(values[series][sample]) - labelY) < 9).length;
+        const distance = offset > 0 ? offset : 90 - offset;
+        const cost = distance + 24 * crossings;
+        if (!best || cost < best.cost) {
+          best = { x: center, y: labelY, anchorX: x(times[sample]), anchor, width, cost };
+        }
+      }
+      if (best?.cost === offset) break;
+    }
+
+    if (!best) return;
+    placed.push(best);
+    context.strokeStyle = printingCharts ? "#202020" : chartColors[index];
+    context.lineWidth = 1;
+    context.beginPath();
+    context.moveTo(best.anchorX, best.anchor);
+    context.lineTo(best.x, best.y + Math.sign(best.anchor - best.y) * 7);
+    context.stroke();
+    context.lineWidth = 4;
+    context.lineJoin = "round";
+    context.strokeStyle = "#fff";
+    context.fillStyle = printingCharts ? "#202020" : chartColors[index];
+    context.strokeText(label, best.x, best.y, width - 8);
+    context.fillText(label, best.x, best.y, width - 8);
+  });
+}
+
+function drawLineChart(canvas, times, values, indices, labels, {
+  dashedIndex, reference, yLabel = "Условный индекс", range: fixedRange,
+} = {}) {
   const { context, width, height } = canvasContext(canvas);
-  const range = chartRange(indices.map((index) => values[index]));
-  const top = 12;
+  const series = indices.map((index) => values[index]);
+  const range = fixedRange ?? chartRange(series);
+  if (!fixedRange && (indices.length === 1 || dashedIndex !== undefined)) {
+    const samples = series.flat();
+    const min = Math.min(...samples);
+    const max = Math.max(...samples);
+    const span = max - min;
+    if (span > 0 && Number.isFinite(span)) {
+      const padding = Math.max(span * 0.08, Math.abs(max) * 1e-12);
+      if (Number.isFinite(min - padding) && Number.isFinite(max + padding)) {
+        range.min = min - padding;
+        range.max = max + padding;
+      }
+    }
+  }
+  const top = 30;
   const right = width - 20;
   const bottom = height - 35;
   const ticks = width >= 520
     ? [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1]
     : [0, 0.25, 0.5, 0.75, 1];
-  const tickLabels = ticks.map((tick) => formatValue(range.min * (1 - tick) + range.max * tick));
+  const tickValues = ticks.map((tick) => range.min * (1 - tick) + range.max * tick);
+  const interval = tickValues[1] - tickValues[0];
+  const axisDecimal = new Intl.NumberFormat("ru-RU", {
+    maximumFractionDigits: Math.min(20, Math.max(0, 1 - Math.floor(Math.log10(interval)))),
+  });
+  let tickLabels = tickValues.map((value) => Math.abs(value) >= 1e7 ? formatValue(value) : axisDecimal.format(value));
+  if (new Set(tickLabels).size < ticks.length) {
+    tickLabels = tickValues.map((value) => Number(value.toPrecision(14)).toString().replace(".", ","));
+  }
   const left = Math.max(56, ...tickLabels.map((label) => context.measureText(label).width + 27));
   const x = (time) => left + time * (right - left);
   const y = (value) => bottom - scalePosition(value, range) * (bottom - top);
@@ -178,8 +256,17 @@ function drawLineChart(canvas, times, values, indices, labels, { dashedIndex } =
   context.save();
   context.translate(12, (top + bottom) / 2);
   context.rotate(-Math.PI / 2);
-  context.fillText("Условный индекс", 0, 0);
+  context.fillText(yLabel, 0, 0);
   context.restore();
+
+  if (reference) {
+    context.strokeStyle = "#52606a";
+    context.setLineDash([5, 4]);
+    context.beginPath();
+    context.moveTo(left, y(reference[0]));
+    context.lineTo(right, y(reference[1]));
+    context.stroke();
+  }
 
   for (const index of indices) {
     context.strokeStyle = chartColors[index];
@@ -193,6 +280,7 @@ function drawLineChart(canvas, times, values, indices, labels, { dashedIndex } =
     context.stroke();
   }
   context.setLineDash([]);
+  drawSeriesLabels(context, times, values, indices, labels, x, y, left, right, bottom);
 
   enableChartInspection(canvas, {
     pointer(mouseX, mouseY) {
@@ -270,7 +358,7 @@ function drawRadarChart(canvas, values, time, labels, range) {
     context.moveTo(centerX, centerY);
     context.lineTo(...point(index, 1));
     context.stroke();
-    context.fillText(`X${index + 1}`, ...point(index, labelLevel));
+    context.fillText(`X${subscript(index + 1)}`, ...point(index, labelLevel));
   });
 
   polygon(values.map((value) => scalePosition(value, range)));
@@ -304,7 +392,7 @@ function drawRadarChart(canvas, values, time, labels, range) {
       return {
         x,
         y,
-        label: `X${series + 1} · ${labels[series]}`,
+        label: `X${subscript(series + 1)} · ${labels[series]}`,
         value: values[series],
         time,
         color: "#155d65",

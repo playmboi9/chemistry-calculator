@@ -29,15 +29,15 @@ FACTORS = (
     "Количество убежищ",
 )
 
-# Table 1 uses signed coefficients in several outflow rows. Store their
-# magnitudes here because the minus sign is applied in the balance equation.
+# The classroom cubic replaces the one-variable f4+ term from Table 1.
+# Outflow rows store magnitudes; the balance equation applies the minus sign.
 TERMS = (
     ("f1+", 1, 1, "X2 * F1^0.8", 0.0186),
     ("f1−", 1, -1, "X9 * X10 / (F3 * F4)", 0.01),
     ("f2+", 2, 1, "X3 * X7 * X8 * F1^0.8 / F5", 0.085),
     ("f2−", 2, -1, "X9 * X10", 0.95),
     ("f3+", 3, 1, "F1^0.8 * F3 * F4 / X1^2.9", -3.58e-6),
-    ("f4+", 4, 1, "X1", 0.9),
+    ("f4+", 4, 1, "Z1 * X1^3 + Z2 * X1^2 + Z3 * X1 + Z4", 1),
     ("f4−", 4, -1, "F1^0.8 * F3 * F4", 0.0322),
     ("f5+", 5, 1, "F2 / X1^2.1", 0.0145),
     ("f6+", 6, 1, "X2 * F5 * F6", 0.002),
@@ -51,19 +51,39 @@ TERMS = (
     ("f11−", 11, -1, "1 / F5", 0.0018),
 )
 
-INITIAL = [0.56, 0.52, 0.43, 0.27, 0.10, 0.08, 0.0, 0.12, 0.14, 0.30, 0.40]
-SCALES = [1, 1, 1, 1, 1, 50, 1, 1, 2, 1, 400]
-BASE_FACTORS = ["0.46", "0.35", "0.32 + 0.28*t", "0.46", "0.20", "0.66", "0.62"]
+INITIAL = [0.56, 0.52, 0.43, 0.22, 0.10, 0.14, 0.0, 0.12, 0.14, 0.30, 0.40]
+SCALES = [0.008, 1, 7e-6, 1, 0.10, 75, 0.45, 1, 1.5, 0.30, 650]
+# Dimensionless time profiles for the classroom scenarios.
+BASE_FACTORS = [
+    "0.15 + 0.70*(1 - t)^3",
+    "0.10 + 0.55*(1 - t)^3",
+    "0.26 + 1.68*t*(1 - t)",
+    "0.32 + 0.32*t^2",
+    "0.20 + 0.10*(1 - t)^2",
+    "0.24 + 0.55*(1 - t)^4",
+    "0.62 - 0.30*(1 - t)^2",
+]
 STATE_NAMES = tuple(f"X{i}" for i in range(1, len(STATES) + 1))
 FACTOR_NAMES = tuple(f"F{i}" for i in range(1, len(FACTORS) + 1))
-TERM_VARIABLES = ("t", *STATE_NAMES, *FACTOR_NAMES)
+Z_PARAMETERS = (
+    {"name": "Z1", "value": 0.12, "min": 0.08, "max": 0.16},
+    {"name": "Z2", "value": 0.12, "min": 0.08, "max": 0.16},
+    {"name": "Z3", "value": 0.74, "min": 0.70, "max": 0.78},
+    {"name": "Z4", "value": 0.03, "min": 0.02, "max": 0.04},
+)
+Z_NAMES = tuple(parameter["name"] for parameter in Z_PARAMETERS)
+Z_DEFAULTS = [parameter["value"] for parameter in Z_PARAMETERS]
+Z_ALIASES = {name.lower(): name for name in Z_NAMES}
+TERM_VARIABLES = ("t", *STATE_NAMES, *FACTOR_NAMES, *Z_NAMES)
 MAX_EXPRESSION_LENGTH = 180
+SUBSCRIPT_DIGITS = str.maketrans("₀₁₂₃₄₅₆₇₈₉", "0123456789")
 
 MODEL = {
     "states": STATES,
     "factors": FACTORS,
     "scales": SCALES,
     "expressionLimit": MAX_EXPRESSION_LENGTH,
+    "zParameters": Z_PARAMETERS,
     "terms": [
         {"id": name, "state": state, "sign": sign, "expression": expression, "value": value}
         for name, state, sign, expression, value in TERMS
@@ -75,15 +95,19 @@ MODEL = {
         },
         "late": {
             "initial": INITIAL,
-            "factors": BASE_FACTORS[:4] + ["0.70"] + BASE_FACTORS[5:],
+            "factors": BASE_FACTORS[:4] + ["0.70 + 0.10*(1 - t)^2"] + BASE_FACTORS[5:],
         },
         "fewerShelters": {
             "initial": INITIAL,
-            "factors": BASE_FACTORS[:4] + ["0.45", BASE_FACTORS[5], "0.30"],
+            "factors": BASE_FACTORS[:4] + [
+                "0.45 + 0.10*(1 - t)^2", BASE_FACTORS[5], "0.30 - 0.04*(1 - t)^2"
+            ],
         },
         "moreShelters": {
             "initial": INITIAL,
-            "factors": BASE_FACTORS[:4] + ["0.45", BASE_FACTORS[5], "0.85"],
+            "factors": BASE_FACTORS[:4] + [
+                "0.45 + 0.10*(1 - t)^2", BASE_FACTORS[5], "0.85 - 0.20*(1 - t)^2"
+            ],
         },
     },
 }
@@ -120,7 +144,8 @@ def compile_expression(source, variables, label):
     if not isinstance(source, str) or not source.strip() or len(source) > MAX_EXPRESSION_LENGTH:
         raise ValueError(f"{label} — введите формулу до {MAX_EXPRESSION_LENGTH} символов.")
     try:
-        tree = ast.parse(source.strip().replace("−", "-").replace("^", "**"), mode="eval")
+        expression = source.strip().translate(SUBSCRIPT_DIGITS).replace("−", "-").replace("^", "**")
+        tree = ast.parse(expression, mode="eval")
     except (SyntaxError, ValueError) as error:
         raise ValueError(f"{label} — проверьте синтаксис формулы.") from error
 
@@ -129,8 +154,10 @@ def compile_expression(source, variables, label):
             value = float(node.value)
             if math.isfinite(value):
                 return lambda _: value
-        if isinstance(node, ast.Name) and node.id in variables:
-            return operator.itemgetter(node.id)
+        if isinstance(node, ast.Name):
+            name = Z_ALIASES.get(node.id, node.id)
+            if name in variables:
+                return operator.itemgetter(name)
         if isinstance(node, ast.BinOp) and type(node.op) in BINARY_OPERATIONS:
             operation = BINARY_OPERATIONS[type(node.op)]
             left, right = build(node.left), build(node.right)
@@ -188,6 +215,7 @@ def solve(data):
     profiles = number_list(data.get("factors"), len(FACTORS), "Внешние факторы")
     factors = [compile_factor(profile, name) for profile, name in zip(profiles, FACTOR_NAMES)]
     coefficients = numbers(data.get("coefficients"), len(TERMS), "Коэффициенты")
+    z_values = dict(zip(Z_NAMES, numbers(data.get("z", Z_DEFAULTS), len(Z_NAMES), "Коэффициенты Z")))
     expressions = number_list(
         data.get("expressions", [term[3] for term in TERMS]), len(TERMS), "Зависимости модели"
     )
@@ -208,7 +236,7 @@ def solve(data):
         evaluations += 1
         if evaluations > 20_000:
             raise RuntimeError("Расчёт не сошёлся за допустимое число шагов. Проверьте формулы и масштабы.")
-        context = {"t": float(time)}
+        context = {**z_values, "t": float(time)}
         context.update(zip(STATE_NAMES, map(float, state)))
         context.update(zip(FACTOR_NAMES, factor_values(float(time))))
         derivative = [0.0] * len(STATES)
