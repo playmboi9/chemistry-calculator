@@ -199,7 +199,7 @@ function drawSeriesLabels(context, times, values, indices, labels, x, y, left, r
 }
 
 function drawLineChart(canvas, times, values, indices, labels, {
-  dashedIndex, reference, yLabel = "Условный индекс", range: fixedRange,
+  dashedIndex, reference, yLabel = "Значение показателя (без единиц)", range: fixedRange,
 } = {}) {
   const { context, width, height } = canvasContext(canvas);
   const series = indices.map((index) => values[index]);
